@@ -49,7 +49,7 @@ static void usage(const char *prog)
 }
 
 /*
- * TODO: Simulate one data access at addr.
+ * Simulate one data access at addr.
  * Extract the set index and tag, then update the cache state and counters
  * for a hit, a miss, or a miss with an LRU eviction. An eviction also counts
  * as a miss. Handle s == 0 and s + b == 64 without shifting by 64 bits.
@@ -58,8 +58,55 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    //先给每个都进行初始化
+    /* Avoid shifting a 64-bit integer by 64 bits. */
+    uint64_t block = (b == 64) ? 0 : addr >> b;
+    uint64_t set_index = block & ((UINT64_C(1) << s) - 1);
+    uint64_t tag = (s + b == 64) ? 0 : addr >> (s + b);
+    line_t *set = &cache[(size_t)set_index * E];//另指针set指向命中的cache组的第一行（起始是从0开始）
+    int empty = -1;
+    int lru = -1;
+
+    tick++;
+    //在这一组里面寻找空位
+    for (int i = 0; i < E; i++) {
+        if (!set[i].valid) {
+            if (empty == -1)
+                empty = i;
+            continue;
+        }//标记空位置
+
+        if (set[i].tag == tag) {
+            hits++;
+            set[i].last_used = tick;
+            if (verbose)
+                printf(" hit");
+            return;
+        }//命中
+
+        //寻找least recently used
+        if (lru == -1 || set[i].last_used < set[lru].last_used)
+            lru = i;
+    }
+
+    /* The entire set has been checked: this access is a miss. */
+    misses++;
+    if (verbose)
+        printf(" miss");
+    //寻找填入行
+    int target;
+    if (empty != -1) {
+        target = empty;
+    } else {
+        target = lru;//evicton
+        evictions++;
+        if (verbose)
+            printf(" eviction");
+    }
+
+    set[target].valid = 1;
+    set[target].tag = tag;
+    set[target].last_used = tick;
 }
 
 /* replay - run every data access in the trace through the cache */
