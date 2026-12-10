@@ -22,6 +22,59 @@ int is_mul(int M, int N, int A[N][M], int B[M][N], int C[N][N]);
 char mul_submit_desc[] = "Multiply submission";
 void mul_submit(int M, int N, int A[N][M], int B[M][N], int C[N][N])
 {
+    /* 第三阶段：8×8 分块，8 个局部累加器暂存 C 的行片段。
+     * sum 数组按 8 个 int 计入限制，加上 a 共 9 个非循环变量。
+     */
+    int sum[8];
+    int a;
+
+    for (int row = 0; row < N; row += 8) {
+        for (int col = 0; col < N; col += 8) {
+            for (int kk = 0; kk < M; kk += 8) {
+                for (int i = row; i < row + 8 && i < N; i++) {
+                    /* 第一段从零开始，后续段接着已有部分和累加。 */
+                    for (int j = col; j < col + 8 && j < N; j++) {
+                        sum[j - col] = (kk == 0) ? 0 : C[i][j];
+                    }
+                    for (int k = kk; k < kk + 8 && k < M; k++) {
+                        a = A[i][k];
+                        for (int j = col; j < col + 8 && j < N; j++) {
+                            sum[j - col] += a * B[k][j];
+                        }
+                    }
+                    /* 完成一段 k 的累加后才写回 C，避免每次乘加都访问 C。 */
+                    for (int j = col; j < col + 8 && j < N; j++) {
+                        C[i][j] = sum[j - col];
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* 保留第一阶段的 i-k-j 版本，供实验报告对照。 */
+char mul_ikj_desc[] = "Experiment: i-k-j multiply";
+void mul_ikj(int M, int N, int A[N][M], int B[M][N], int C[N][N])
+{
+    /* 第一阶段优化：i-k-j 循环顺序，固定 A 元素后连续使用。 */
+    int a;
+
+    /* C 的初值不确定，累加前必须清零。 */
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            C[i][j] = 0;
+        }
+    }
+
+    for (int i = 0; i < N; i++) {
+        for (int k = 0; k < M; k++) {
+            a = A[i][k];
+            /* B 和 C 都沿行访问，a 在整段循环中复用。 */
+            for (int j = 0; j < N; j++) {
+                C[i][j] += a * B[k][j];
+            }
+        }
+    }
 }
 
 /*
@@ -42,6 +95,32 @@ void mul(int M, int N, int A[N][M], int B[M][N], int C[N][N])
     }
 }
 
+/* 第二阶段：普通 8×8 分块，每次乘加仍直接读写 C。 */
+char mul_block_desc[] = "Experiment: simple 8x8 blocking";
+void mul_block(int M, int N, int A[N][M], int B[M][N], int C[N][N])
+{
+    int a;
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            C[i][j] = 0;
+        }
+    }
+    for (int row = 0; row < N; row += 8) {
+        for (int col = 0; col < N; col += 8) {
+            for (int kk = 0; kk < M; kk += 8) {
+                for (int i = row; i < row + 8 && i < N; i++) {
+                    for (int k = kk; k < kk + 8 && k < M; k++) {
+                        a = A[i][k];
+                        for (int j = col; j < col + 8 && j < N; j++) {
+                            C[i][j] += a * B[k][j];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /*
  * registerFunctions - This function registers your multiply functions
  *     with the driver. At runtime, the driver will evaluate each of the
@@ -55,6 +134,8 @@ void registerFunctions()
 
     /* Register any additional multiply functions */
     registerMulFunction(mul, mul_desc);
+    registerMulFunction(mul_ikj, mul_ikj_desc);
+    registerMulFunction(mul_block, mul_block_desc);
 }
 
 /*
