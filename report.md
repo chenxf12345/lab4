@@ -196,8 +196,6 @@ for (int row = 0; row < N; row += 16) {
 
 这样固定j、递增i时，B[j][i]沿行连续写入，取入的输出缓存块能较快用上相邻元素。代价是A的读取变成跨行，但分块把后续相邻列的读取集中在小区域内，仍有机会复用A的缓存块。实测说明，在这个矩阵尺寸和缓存模型中，这个取舍比原来的顺序更合适；不是说按列读取A总会更好。
 
-候选比较在独立的work/transpose-tuning目录进行，原始输出为outputs/transpose-61-tuning.txt。改入正式提交后重新运行test-trans，得到correctness=1、misses=1848，原始输出为outputs/transpose-61-final.txt。
-
 ![61×67矩阵转置优化后的运行结果](report-images/03-transpose-61.png)
 
 图4：61×67调整块内访问顺序后的结果，correctness=1、misses=1848。
@@ -341,7 +339,6 @@ Reverse-engineering     10.000 / 10
 Total points          110.000 / 110
 ```
 
-完整原始输出保存在 outputs/final-verification-after-61-optimization.txt。各阶段对照输出和源码快照也保存在outputs中，可用test-trans、test-mul和test-solver分别复现。
 
 ![完整自动评测汇总110分](report-images/07-total-score.png)
 
