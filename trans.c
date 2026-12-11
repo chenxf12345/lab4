@@ -120,11 +120,14 @@ void transpose_submit(int M, int N, int A[N][M], int B[M][N])
             }
         }
     } else {
-        /* 不规则尺寸采用 16×16 分块，并检查边界。 */
+        /* 不规则尺寸采用 16×16 分块，并检查边界。
+         * 块内固定 j、递增 i，让 B[j][i] 沿行连续写入。
+         * A 的读取虽跨行，分块仍让相邻列的复用集中发生。
+         */
         for (int row = 0; row < N; row += 16) {
             for (int col = 0; col < M; col += 16) {
-                for (int i = row; i < row + 16 && i < N; i++) {
-                    for (int j = col; j < col + 16 && j < M; j++) {
+                for (int j = col; j < col + 16 && j < M; j++) {
+                    for (int i = row; i < row + 16 && i < N; i++) {
                         B[j][i] = A[i][j];
                     }
                 }
